@@ -1,123 +1,144 @@
 # CloudVault AI 2.0
-Intelligent Serverless Cloud Storage and Document Management System Using AWS
 
-## Portfolio demo
-The local workspace supports multi-file uploads, SHA-256 duplicate checks for new
-uploads, folders, tags, file preview, downloads, rename, stars, recycle bin,
-category/status filters, storage analytics, activity history, document analysis
-and multi-document retrieval with source excerpts. Existing Flask SQLite file
-records and summaries are migrated automatically. Local mode binds to localhost
-and is intended for a single user.
+**Intelligent Serverless Cloud Storage and Document Management System Using AWS**
 
-The AWS workspace uses a private S3 bucket, IAM-authenticated HTTP API Gateway,
-API Lambda, S3-triggered processing Lambda, DynamoDB document records, temporary
-download URLs for processed object versions, S3 versioning and encryption, and
-CloudWatch logs. It runs from the same dashboard using local AWS credentials.
-The current RAG retrieval is lexical ranking, not embedding-based semantic search.
-A document analysis samples excerpts to stay within free-tier limits.
+CloudVault AI is a Flask application for uploading, organizing, and analyzing documents. It includes a local workspace backed by SQLite and a cloud workspace backed by AWS. The hosted dashboard runs on Render.
 
-## Windows quick start
-1. Extract the ZIP into a new folder. To migrate your old files, stop the old app
-   and **copy** its inner CloudVault-AI/instance folder into this new project.
-2. Open the new project folder in VS Code.
-3. Open a PowerShell terminal in that folder. Run:
+[Open the hosted CloudVault dashboard](https://cloudvault-ai-0hb3.onrender.com/)
+
+The hosted dashboard requires sign-in. After signing in, open **Cloud** to use the AWS workspace.
+
+## Features
+
+| Local workspace | AWS workspace |
+| --- | --- |
+| Multi-file uploads and SHA-256 duplicate detection | Private file storage in Amazon S3 |
+| Folders, tags, stars, filters, and recycle bin | IAM-authenticated API for listing, uploading, and downloading files |
+| File previews, downloads, renaming, and activity history | Event-driven document processing with AWS Lambda |
+| Storage analytics and document analysis | Document metadata and processing status in DynamoDB |
+| Questions across documents with supporting excerpts | Temporary download links, S3 versioning and encryption, and CloudWatch logs |
+
+Local document retrieval uses lexical ranking to find relevant excerpts. The AWS processor can optionally send excerpts to Groq for analysis when the uploader gives consent and the sensitive-pattern checks raise no flags.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    User["Browser"] --> Render["Flask dashboard on Render"]
+    Render --> API["Amazon API Gateway"]
+    API --> Lambda["API Lambda"]
+    Lambda --> S3["Private Amazon S3 bucket"]
+    Lambda --> DynamoDB["Amazon DynamoDB"]
+    S3 --> Processor["Document processing Lambda"]
+    Processor --> DynamoDB
+    Lambda --> Logs["Amazon CloudWatch"]
+    Processor --> Logs
+```
+
+Render signs cloud API requests using AWS credentials. API Gateway checks IAM authorization before invoking the API Lambda. An S3 upload triggers the processing Lambda, which extracts text, checks for sensitive patterns, and updates the document record in DynamoDB. The local workspace maintains its own file catalog in SQLite.
+
+## Technology stack
+
+| Layer | Technologies |
+| --- | --- |
+| Web application | Python, Flask, HTML, CSS, JavaScript |
+| Hosting | Render |
+| Cloud backend | Amazon API Gateway, AWS Lambda, Amazon S3, Amazon DynamoDB |
+| Security and monitoring | AWS IAM, S3 encryption and versioning, Amazon CloudWatch |
+| Infrastructure | Terraform |
+| Local storage and AI | SQLite, Groq API |
+| Testing | pytest, GitHub Actions |
+
+## Run locally on Windows
+
+Clone the repository, then run the included PowerShell script from the project root.
 
 ```powershell
+git clone https://github.com/Anweseeta/CloudVault-AI.git
+cd CloudVault-AI
 powershell -ExecutionPolicy Bypass -File .\run.ps1
 ```
 
-Enter your existing Groq key in the password field. Open http://127.0.0.1:5000.
-Upload a non-sensitive short PDF or TXT, open it, authorize the use of Groq,
-analyze, and ask a question. The local prototype does not consume AWS credits.
-Groq usage is subject to your existing plan's quotas.
+Open [http://127.0.0.1:5000](http://127.0.0.1:5000). To try AI analysis, enter your Groq API key when prompted, upload a short non-sensitive PDF or TXT file, and authorize analysis.
 
-## AWS deployment (separate step)
-Check your AWS Free plan in Billing and the remaining credits. Configure budget
-notifications in the console before deployment. The $5 credit target is a goal,
-not a cap. Do not upgrade to a paid plan. The Free plan is limited in duration
-and eligible services. No AWS resources have been provisioned from this package.
+If you are migrating from an earlier local installation, stop the old app and copy its `instance` folder into the new project before starting it.
 
-Install the AWS CLI and Terraform if needed. Configure credentials on your
-computer using your AWS administrator/deployment identity (prefer temporary
-credentials where available). Never enter credentials in code or GitHub.
-Confirm the deployment account and region:
+## Deploy the AWS backend
+
+The hosted demo uses **Asia Pacific (Sydney)**, `ap-southeast-2`. A fresh deployment requires the AWS CLI, Terraform, 64-bit Python 3.12 or later, and an AWS identity authorized to provision the resources. Review the Terraform plan and AWS billing settings before applying.
+
+Run these commands from the project root in PowerShell.
 
 ```powershell
 aws sts get-caller-identity
-aws configure get region
-```
 
-Build the Linux Lambda dependencies with the included build script. Use Python
-3.12+ on Windows and a 64-bit Python installation.
-
-```powershell
 powershell -ExecutionPolicy Bypass -File .\build-lambda.ps1
 cd infra
+
 terraform init
 terraform validate
 terraform plan -out cloudvault.tfplan
 ```
 
-Review the plan and confirm that the services are available on your Free plan.
-Only then run terraform apply cloudvault.tfplan. This creates real billable
-resources, potentially consuming credits. Keep the terraform state private
-and backed up. To connect the dashboard:
+After reviewing the plan, apply it and retrieve the API URL.
+
+```powershell
+terraform apply cloudvault.tfplan
+terraform output -raw api_url
+```
+
+To connect the local dashboard to the AWS backend, set the API URL and the deployment region before launching the app from the same PowerShell session.
 
 ```powershell
 $env:CLOUDVAULT_API_URL = terraform output -raw api_url
-$env:AWS_REGION = "ap-south-1"
+$env:AWS_REGION = "ap-southeast-2"
+
 cd ..
 powershell -ExecutionPolicy Bypass -File .\run.ps1
 ```
 
-Use the AWS workspace tab to upload a small text file. Refresh to see the
-processing state. View the DynamoDB record and the processor's CloudWatch logs
-to demonstrate event-driven processing. The processor extracts text and checks
-sensitive patterns without Groq. For automatic Groq summaries, configure
-GROQ_API_KEY directly in the processor Lambda's environment variables in the
-AWS console (keep the key private). Terraform manages environment configuration,
-so reapplying the infrastructure may remove the manually configured key.
-Only uploads with explicit consent and no detected flags are sent to Groq.
-Flags are heuristic and can't guarantee sensitive-data detection.
+If your Terraform deployment uses a different region, set `AWS_REGION` to that region.
 
-A command-line demo is also available:
-```powershell
-.\.venv\Scripts\python.exe cloud_demo.py $env:CLOUDVAULT_API_URL upload .\notes.txt
-.\.venv\Scripts\python.exe cloud_demo.py $env:CLOUDVAULT_API_URL list
-```
+## Connect Render to AWS
 
-## Architecture
-```mermaid
-flowchart TD
-  UI[Local Flask dashboard] -->|SigV4 signed requests| API[HTTP API Gateway]
-  API --> L[API Lambda]
-  L --> D[DynamoDB]
-  L -->|Presigned upload| UI
-  UI --> S[Private S3 bucket]
-  S -->|Object created| P[Processing Lambda]
-  P --> D
-  P --> G[Groq, optional]
-  P --> C[CloudWatch]
-  L --> C
-```
-The local dashboard has its own SQLite file catalog. Cloud files have separate
-metadata in DynamoDB. Cloud access is IAM-based for the demo account; Cognito
-multi-user login, role-based app permissions, cloud file organization, version
-restore UI, semantic embeddings, cloud RAG, budget API dashboard, and automatic
-deployment are future work. The test workflow runs on GitHub Actions when pushed.
+In the Render dashboard, open **CloudVault-AI → Environment** and configure the following variables.
 
-## Test
+| Variable | Value |
+| --- | --- |
+| `CLOUDVAULT_API_URL` | API Gateway base URL from `terraform output -raw api_url` |
+| `AWS_REGION` | `ap-southeast-2` for the Sydney deployment |
+| `AWS_ACCESS_KEY_ID` | Access key ID for the dedicated Render IAM user |
+| `AWS_SECRET_ACCESS_KEY` | Matching secret access key |
+| `CLOUDVAULT_HOST_PASSWORD` | Password for the hosted dashboard |
+
+The dedicated IAM user uses the `CloudVaultRenderInvoke` policy. It grants `execute-api:Invoke` on these routes for the deployed API's `$default` stage:
+
+- `GET /files`
+- `POST /files`
+- `GET /files/{fileId}/download`
+
+Keep credential values in Render's environment settings. After saving and deploying, open **Cloud → Refresh status**, upload a small test file, check its processing status under **Cloud documents**, and download it.
+
+### Troubleshooting
+
+| What you see | What to check |
+| --- | --- |
+| **Cloud connection required** | Check that `CLOUDVAULT_API_URL` is set on the Render service and that the latest deployment is live. |
+| **Cloud API unavailable** | Check that `AWS_REGION` matches the API region, both AWS key values belong to the same active key pair, and `CloudVaultRenderInvoke` is attached to the dedicated IAM user. Then check Render logs for the request error. |
+| File processing needs investigation | Check the processing Lambda's CloudWatch logs and the corresponding DynamoDB record. |
+
+## Run tests
+
+From the project root after local setup:
+
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
 ```
-The tests use temporary SQLite storage and mock external AI/API responses.
-They do not provision cloud resources.
+
+The tests use temporary SQLite storage and mock external AI and API responses. The repository also includes a GitHub Actions test workflow.
 
 ## Cost and cleanup
-Avoid NAT gateways, EC2 and managed vector databases. Test with small files.
-Keep the S3 bucket private, avoid storing sensitive files, and review AWS Billing.
-CloudWatch logs have seven-day retention. S3 versioning retains old data.
-When finished with the project, export anything you need, delete all S3 object
-versions and delete markers from the project bucket (permanent deletion), then
-run terraform destroy in infra and review its proposed changes. Verify the
-resources have been removed before leaving the account unattended.
+
+AWS resources can consume credits or incur charges depending on the account plan. Use small test files and review AWS Billing during the demo. S3 versioning can retain older object versions.
+
+To remove a deployment you own, export any files you want to keep, remove object versions and delete markers from the project bucket as needed, and review the proposed changes before running `terraform destroy` from `infra`.
