@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+
+{% macro source_link(source) %}
+<a href="{{ url_for('preview', file_id=source.file_id) }}{% if source.name.lower().endswith('.pdf') %}#page={{ source.page }}{% endif %}"
+   target="_blank" rel="noopener">{{ source.name }}{% if source.name.lower().endswith('.pdf') %} · Page {{ source.page }}{% endif %}</a>
+{% endmacro %}
+
+{% block body %}
+<section class="title">
+  <div>
+    <h1>Submission checker</h1>
+    <p>Match your lab requirements to evidence in your report and logs.</p>
+  </div>
+  {% if current %}<a class="btn btn-secondary" href="{{ url_for('submissions') }}">New check</a>{% endif %}
+</section>
+
+{% if current %}
+<section class="panel submission-overview">
+  <div class="line">
+    <div><h2>{{ current.title }}</h2><p>Active rubric · {{ current.rubric_name }}</p></div>
+    {% if current.previous_id %}
+    <a href="{{ url_for('submissions', check=current.previous_id) }}">Open previous check</a>
+    {% endif %}
+  </div>
+  {% set confirmed = reviews.values()|select('equalto', 'confirmed')|list|length %}
+  {% set found = items|selectattr('status', 'equalto', 'supported')|list|length %}
+  <div class="check-counts">
+    <span><strong>{{ confirmed }}/{{ items|length }}</strong> confirmed by you</span>
+    <span><strong>{{ found }}</strong> with AI-matched evidence</span>
+  </div>
+  <progress max="{{ items|length }}" value="{{ confirmed }}" aria-label="Requirements confirmed by you"></progress>
+  {% if skipped %}
+  <p>Review manually · {{ skipped|join(', ') }}. These files could not be read as text.</p>
+  {% endif %}
+</section>
+
+{% if changes %}
+<section class="panel">
+  <h2>Changes since previous check</h2>
+  {% for change in changes %}
+  <article class="revision">
+    <strong>{{ change.kind }}</strong>
+    <div class="revision-pair">
+      {% if change.before %}<div><small>Previous</small><p>{{ change.before.text }}</p>{{ source_link(change.before.rubric) }}</div>{% endif %}
+      {% if change.after %}<div><small>Current</small><p>{{ change.after.text }}</p>{{ source_link(change.after.rubric) }}</div>{% endif %}
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section class="panel">
+  <h2>Requirements</h2>
+  {% for item in items %}
+  {% set index = loop.index0 %}
+  {% set decision = reviews.get(index) %}
+  <article class="requirement" id="requirement-{{ index }}">
+    <div class="line">
+      <h3>{{ item.text }}</h3>
+      <span class="status {% if item.status == 'supported' %}completed{% elif item.status in ['missing', 'conflict'] %}failed{% endif %}">
+        {{ labels[item.status] }}
+      </span>
+    </div>
+    <div class="rubric-source"><small>Rubric requirement</small>{{ source_link(item.rubric) }}<blockquote>{{ item.rubric.quote }}</blockquote></div>
+    {% if item.reason %}<p>{{ item.reason }}</p>{% endif %}
+    {% for evidence in item.evidence %}
+    <div class="citation">{{ source_link(evidence) }}<blockquote>{{ evidence.quote }}</blockquote></div>
+    {% endfor %}
+    <form class="review-actions" action="{{ url_for('review_submission', check_id=current.id, item_index=index) }}" method="post">
+      {% if decision %}
+      <strong>{{ 'Confirmed by you' if decision == 'confirmed' else 'Marked for follow-up' }}</strong>
+      <button class="btn-secondary" name="decision" value="reset">Reset review</button>
+      {% else %}
+      <button class="btn-secondary" name="decision" value="confirmed">Confirm requirement met</button>
+      <button class="btn-secondary" name="decision" value="followup">Mark for follow-up</button>
+      {% endif %}
+    </form>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+
+<div class="columns">
+  <section class="panel">
+    <h2>{{ 'Recheck or compare a revised rubric' if current else 'Start a check' }}</h2>
+    {% if files|length > 1 and rubrics %}
+    <form method="post" class="submission-form">
+      {% if current %}<input type="hidden" name="previous_id" value="{{ current.id }}">{% endif %}
+      <label for="submission-title">Submission name</label>
+      <input id="submission-title" name="title" value="{{ title }}" maxlength="100" placeholder="Week 7 Cloud Computing lab">
+      <label for="rubric">Active rubric or lab instructions</label>
+      <select id="rubric" name="rubric" required>
+        <option value="">Choose one document</option>
+        {% for file in rubrics %}<option value="{{ file.id }}" {% if file.id == rubric_id %}selected{% endif %}>{{ file.name }}</option>{% endfor %}
+      </select>
+      <fieldset>
+        <legend>Evidence files · choose up to 15</legend>
+        <div class="choices">
+          {% for file in files %}
+          <label><input type="checkbox" name="evidence" value="{{ file.id }}" {% if file.id in chosen %}checked{% endif %}> {{ file.name }}</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <label class="consent"><input type="checkbox" name="consent" value="yes" required> I authorize sending rubric text and evidence excerpts to Groq.</label>
+      <button>Check submission</button>
+    </form>
+    {% else %}
+    <p>Upload a rubric and at least one separate evidence file in <a href="{{ url_for('dashboard') }}">All files</a>.</p>
+    {% endif %}
+  </section>
+  <section class="panel">
+    <h2>Saved checks</h2>
+    {% for check in history %}
+    <p><a href="{{ url_for('submissions', check=check.id) }}">{{ check.title }}</a><small>{{ check.rubric_name }} · {{ check.created }} UTC</small></p>
+    {% else %}
+    <p>Your saved checks will appear here.</p>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Document assistant</h1>
+<p>Ask for an overview or compare details across up to 15 documents.</p>
+
+<div class="columns">
+  <section class="panel">
+    <form method="post">
+      <div class="line">
+        <h2>Select documents</h2>
+        {% if 1 < files|length <= 15 %}
+        <button type="button" class="btn-secondary" data-select-documents>Select all</button>
+        {% endif %}
+      </div>
+      <div class="choices">
+        {% for file in files %}
+        <label><input type="checkbox" name="ids" value="{{ file.id }}"
+          {% if file.id in chosen %}checked{% endif %}> {{ file.name }}</label>
+        {% else %}
+        <p>Upload a text-based PDF, DOCX, TXT, CSV or LOG file first.</p>
+        {% endfor %}
+      </div>
+      <label for="assistant-question">Question</label>
+      <textarea id="assistant-question" name="question" placeholder="What are these files about?"
+                maxlength="1000" required>{{ question }}</textarea>
+      <label for="answer-style">Answer style</label>
+      <select id="answer-style" name="style">
+        <option value="verified" {% if style == 'verified' %}selected{% endif %}>Evidence checked</option>
+        <option value="detailed" {% if style == 'detailed' %}selected{% endif %}>Detailed with evidence</option>
+        <option value="quick" {% if style == 'quick' %}selected{% endif %}>Quick answer</option>
+      </select>
+      <label class="consent">
+        <input type="checkbox" name="consent" value="yes" required>
+        I authorize sending relevant excerpts to Groq.
+      </label>
+      <button {% if not files %}disabled{% endif %}>Ask assistant</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Answer</h2>
+    {% if skipped %}
+    <p role="status">Could not read text from {{ skipped|join(', ') }}.</p>
+    {% endif %}
+    {% if result %}
+    <small>Excerpts sent to Groq from {{ result.documents_used }} of {{ result.documents_selected }} selected documents</small>
+    <p class="answer">{{ result.answer }}{% for id in result.citation_ids %} <a href="#source-{{ id }}">[{{ id }}]</a>{% endfor %}</p>
+    {% if result.details %}
+    <h3>Supporting details</h3>
+    <ul>
+      {% for item in result.details %}
+      <li class="answer">{{ item.point }}{% for id in item.citations %} <a href="#source-{{ id }}">[{{ id }}]</a>{% endfor %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if result.limitations %}<p><strong>Limits of the evidence</strong><br>{{ result.limitations }}</p>{% endif %}
+    {% if result.review_items %}
+    <h3>Points needing review</h3>
+    <ul>
+      {% for item in result.review_items %}
+      <li><strong>{{ item.status|capitalize }}</strong> · {{ item.point }}<br>
+        {{ item.reason }}{% for id in item.citations %} <a href="#source-{{ id }}">[{{ id }}]</a>{% endfor %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if result.sources %}<h3>Source excerpts</h3>{% endif %}
+    {% for source in result.sources %}
+    <div class="citation" id="source-{{ source.source }}">
+      <a href="{{ url_for('preview', file_id=source.file_id) }}{% if source.name.lower().endswith('.pdf') %}#page={{ source.page }}{% endif %}"
+         target="_blank" rel="noopener">
+        [{{ source.source }}] {{ source.name }} · {% if source.name.lower().endswith('.pdf') %}Page {{ source.page }}{% else %}Original file{% endif %}
+      </a>
+      <p>{{ source.text }}</p>
+    </div>
+    {% endfor %}
+    {% else %}
+    <p>Try asking for the key points, or compare how two files explain the same topic.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="panel">
+  <h2>Recent questions</h2>
+  {% for entry in history %}
+  <details>
+    <summary>{{ entry.question }} <small>{{ entry.created }} UTC</small></summary>
+    <p class="answer">{{ entry.result.answer }}</p>
+    {% if entry.result.details %}
+    <ul>{% for item in entry.result.details %}<li>{{ item.point }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if entry.result.sources %}
+    <p>Sources</p>
+    <ul>
+      {% for source in entry.result.sources %}
+      <li>{{ source.name }}{% if source.name.lower().endswith('.pdf') %} · Page {{ source.page }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </details>
+  {% else %}
+  <p>No questions yet.</p>
+  {% endfor %}
+</section>
+{% endblock %}

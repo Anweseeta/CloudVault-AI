@@ -1,0 +1,6 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CloudVault AI</title><link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}"></head>
+<body><aside><a class="logo" href="/">◈ CloudVault <b>AI</b></a><p class="caption">DOCUMENT WORKSPACE</p><nav><a href="/">▤ &nbsp; All files</a><a href="/?view=starred">☆ &nbsp; Starred</a><a href="/cloud">☁ &nbsp; AWS workspace</a><a href="{{ url_for('submissions') }}">☑ &nbsp; Submission checker</a><a href="/assistant">✦ &nbsp; AI assistant</a><a href="/?view=trash">▱ &nbsp; Recycle bin</a><a href="/?view=activity">◷ &nbsp; Activity</a></nav><div class="bottom"><span class="dot"></span> Local workspace <button id="theme" type="button">Toggle theme</button></div></aside>
+<main><header><span>CloudVault / Workspace</span><span class="badge">Local development</span></header>
+{% for msg in get_flashed_messages() %}<div class="notice" role="status">{{msg}}</div>{% endfor %}
+{% block body %}{% endblock %}</main><script src="{{ url_for('static',filename='app.js') }}"></script></body></html>

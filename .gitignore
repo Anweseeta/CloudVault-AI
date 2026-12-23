@@ -1,0 +1,10 @@
+.venv/
+instance/
+__pycache__/
+.pytest_cache/
+.lambda-build/
+infra/lambda.zip
+infra/.terraform/
+*.tfstate*
+*.tfplan
+.env
